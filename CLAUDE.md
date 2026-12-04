@@ -1,8 +1,9 @@
 # BgQueueTimer
 
 A World of Warcraft: Forever addon (Interface 16001, a modern client with the
-retail APIs). It adds a countdown bar to the game's "Your Battleground is
-ready!" window (`PVPReadyDialog`) showing how long is left to click Enter. `README.md` describes
+retail APIs). It shows a countdown bar for a battleground invite: below the
+game's "Your Battleground is ready!" window (`PVPReadyDialog`), or at the top
+of the screen when that's closed. `README.md` describes
 every feature and file; read it before changing anything.
 `docs/decisions.md` says why things are the way they are, including ideas
 tried and dropped: read it before changing a feature. `docs/architecture.md`
@@ -19,7 +20,8 @@ it can be added there.
 ## Rules
 
 - **It depends on the game's own `PVPReadyDialog` and only reads from it**:
-  it parents its bar to it and reads `activeIndex`, and never writes a field,
+  it anchors its bar to it, keeps an empty frame of its own inside it to hear
+  it open and close, and reads `activeIndex`; it never writes a field,
   changes its size or anchors, or hooks its functions. Its Enter button
   accepts the port, and taint on that path gets the click blocked. A test
   checks nothing is added to it.

@@ -81,19 +81,20 @@ got = {t: ev("BgQueueTimer.FormatTime(%s)" % t) for t in times}
 check("times read as a clock, rounded up to the whole second (0:01 until it's really gone)", got == times)
 
 
-# --- The bar on the ready window -------------------------------------------------
+# --- The invite bar ----------------------------------------------------------------
 BAR_STATE = """(function()
-    local bar, text = BgQueueTimer.ReadyBar._test.Frames()
+    local bar, text, frame = BgQueueTimer.ReadyBar._test.Frames()
     local _, hi = bar:GetMinMaxValues()
-    local c = bar.__barColor or {}
-    return { bar:IsVisible() and PVPReadyDialog:IsVisible(), text:GetText(), bar:GetValue(), hi,
-             (c[1] == 1 and c[2] == 0) and "red" or "orange" }
+    local p = frame.__point or {}
+    local where = p[2] == PVPReadyDialog and p[3] == "BOTTOM" and "under window"
+        or p[2] == UIParent and p[3] == "TOP" and ("top " .. tostring(p[5])) or "?"
+    return { frame:IsVisible() and bar:IsShown(), text:GetText(), bar:GetValue(), hi, where }
 end)()"""
 DIALOG_KEYS = "(function() local t = {} for k in pairs(PVPReadyDialog) do t[#t + 1] = tostring(k) end return t end)()"
 
 
 def bar_state():
-    """(shown, text, value, max, color) of the bar as the player sees it."""
+    """(shown, text, value, max, where) of the bar as the player sees it."""
     return list(ev(BAR_STATE).values())
 
 
@@ -101,87 +102,103 @@ def bar_state():
 run, ev = client("__keysBefore = %s; __heightBefore = PVPReadyDialog.__h" % DIALOG_KEYS)
 dialog_keys = set(ev("__keysBefore").values())
 dialog_height = ev("__heightBefore")
+check("the bar looks like the game's battleground start timer: its size, texture, red, border and font",
+      ev('''(function() local bar, text, frame = BgQueueTimer.ReadyBar._test.Frames()
+          local c = bar.__barColor
+          return frame.__w == 206 and bar.__w == 195 and bar.__h == 13 and c[1] == 1 and c[2] == 0 and c[3] == 0
+              and bar.__barTexture == "Interface\\\\TargetingFrame\\\\UI-StatusBar" end)()'''))
 run('__stub.SetBattlefield(1, "queued")')
-check("no window and no bar while only queued", ev("PVPReadyDialog:IsShown()") is False)
+check("nothing shows, and nothing runs, while only queued",
+      bar_state()[0] is False and ev("select(3, BgQueueTimer.ReadyBar._test.Frames()):IsShown()") is False)
 run('__stub.SetBattlefield(1, "confirm", 90)')
-shown, text, value, top, color = bar_state()
-check("an invite shows the bar on the ready window, full, with the time left",
-      shown and text == "Expires in 1:30" and top == 90 and value == 90 and color == "orange")
+shown, text, value, top, where = bar_state()
+check("an invite shows the bar under the ready window, full, with the time left",
+      shown and text == "Invite expires in 1:30" and top == 90 and value == 90 and where == "under window")
 check("the length of an invite seen from its start is saved", ev("BgQueueTimerDB.inviteSeconds") == 90)
 run('__stub.Tick(30)')
-shown, text, value, top, color = bar_state()
-check("the bar drains with the clock and the text counts down", text == "Expires in 1:00" and value == 60)
+shown, text, value, top, where = bar_state()
+check("the bar drains with the clock and the text counts down", text == "Invite expires in 1:00" and value == 60)
 run('__stub.Tick(0.0625)')
 check("the bar moves between whole seconds too, so it drains smoothly", bar_state()[2] == 59.9375)
-run('__stub.Tick(48.9375)')
-check("orange down to 0:11", bar_state()[1] == "Expires in 0:11" and bar_state()[4] == "orange")
-run('__stub.Tick(1)')
-check("red for the last 10 seconds", bar_state()[1] == "Expires in 0:10" and bar_state()[4] == "red")
-run('__stub.Tick(9.5)')
-check("still 0:01 half a second before the end", bar_state()[1] == "Expires in 0:01")
+run('PVPReadyDialog:Hide()')
+shown, text, value, top, where = bar_state()
+check("the window closed with the invite still up: the bar moves to the top of the screen at once, still counting",
+      shown and where == "top -155" and abs(value - 59.9375) < 0.001)
+run('PVPReadyDialog:Show(); __stub.Tick(0.0625)')
+check("the window open again: the bar goes back under it", bar_state()[4] == "under window")
+run('PVPReadyDialog:Hide(); TimerTracker = { timerList = { CreateFrame("Frame"), CreateFrame("Frame") } }')
+run('TimerTracker.timerList[2].isFree = true; __stub.Tick(0.5)')
+check("at the top, below a battleground start timer the game is showing", bar_state()[4] == "top -179")
+run('TimerTracker = nil; PVPReadyDialog:Show(); __stub.Tick(58.875)')
+check("still 0:01 half a second before the end", bar_state()[1] == "Invite expires in 0:01")
 run('__stub.SetBattlefield(1, "active")')
-check("entering closes the window, and the invite is gone",
-      ev("PVPReadyDialog:IsShown()") is False and ev("BgQueueTimer.Invites.Get(1) == nil"))
+check("entering: the window and the bar go, and nothing runs",
+      ev("PVPReadyDialog:IsShown()") is False and bar_state()[0] is False
+      and ev("select(3, BgQueueTimer.ReadyBar._test.Frames()):IsShown()") is False)
 added = set(ev(DIALOG_KEYS).values()) - dialog_keys
-# activeIndex is the game's own; __children is the stub's note of the bar's frame as its child.
+# activeIndex is the game's own; __children is the stub's note of our watcher frame as its child.
 check("nothing of ours is written onto the game's window, nor its size changed"
       + (" (%s)" % ", ".join(sorted(added)) if added - {"activeIndex", "__children"} else ""),
       added <= {"activeIndex", "__children"} and ev("PVPReadyDialog.__h") == dialog_height)
-check("the bar sits in the strip under the buttons (which end 25 up), inside the window",
-      ev('(function() local _, _, h = BgQueueTimer.ReadyBar._test.Frames() '
-         'return h:GetParent() == PVPReadyDialog and h.__points.BOTTOMLEFT[2] == PVPReadyDialog '
-         'and h.__points.BOTTOMRIGHT[2] == PVPReadyDialog and h.__points.BOTTOMLEFT[5] + h.__h <= 25 end)()'))
-check("the bar is drawn above the window's border",
-      ev('(function() local _, _, h = BgQueueTimer.ReadyBar._test.Frames() '
-         'return h:GetFrameLevel() > PVPReadyDialog.Border:GetFrameLevel() end)()'))
 check("no errors through an invite", ev("#__stub.errors") == 0)
 
-# Two queues: the window shows the newest invite, and the bar follows it.
+# Two queues: the window shows the newest invite, and the bar follows it;
+# with the window closed, the one that runs out first.
 run, ev = client()
 run('__stub.SetBattlefield(1, "queued"); __stub.SetBattlefield(2, "queued")')
 run('__stub.SetBattlefield(1, "confirm", 90); __stub.Tick(20)')
-run('__stub.SetBattlefield(2, "confirm", 60); __stub.Tick(0.625)')
-shown, text, value, top, color = bar_state()
-check("a second queue's invite: the bar follows the window to it", shown and top == 60 and text == "Expires in 1:00")
+run('__stub.SetBattlefield(2, "confirm", 100); __stub.Tick(0.625)')
+shown, text, value, top, where = bar_state()
+check("a second queue's invite: the bar follows the window to it", shown and top == 100 and text == "Invite expires in 1:40")
+run('PVPReadyDialog:Hide()')
+shown, text, value, top, where = bar_state()
+check("window closed with two invites up: the top bar shows the one that runs out first",
+      where == "top -155" and top == 90 and text == "Invite expires in 1:10")
 
 # The game hasn't said the time yet: no bar, until it does.
 run, ev = client()
 run('__stub.unknownTime = true; __stub.SetBattlefield(1, "queued"); __stub.SetBattlefield(1, "confirm", 90)')
 check("no bar while the game hasn't said the time left", bar_state()[0] is False and ev("PVPReadyDialog:IsShown()"))
 run('__stub.Tick(2); __stub.unknownTime = false; __stub.Tick(0.625)')
-shown, text, value, top, color = bar_state()
+shown, text, value, top, where = bar_state()
 check("the bar appears when it does, still counted as an invite seen from its start",
-      shown and text == "Expires in 1:27" and ev("BgQueueTimerDB.inviteSeconds") == 87)
+      shown and text == "Invite expires in 1:27" and ev("BgQueueTimerDB.inviteSeconds") == 87)
 
 # The game's time disagrees with ours by more than a second: ours follows.
 run, ev = client()
 run('__stub.SetBattlefield(1, "queued"); __stub.SetBattlefield(1, "confirm", 90)')
 run('__stub.battlefields[1].expiresAt = __stub.now + 20; __stub.Tick(0.625)')
-check("a time the game corrects is followed within half a second", bar_state()[1] in ("Expires in 0:19", "Expires in 0:20"))
+check("a time the game corrects is followed within half a second",
+      bar_state()[1] in ("Invite expires in 0:19", "Invite expires in 0:20"))
 
 # A /reload with an invite up: we didn't see it start, so the saved length stands in.
 run, ev = client('BgQueueTimerDB = { inviteSeconds = 90 }; __stub.battlefields[1] = { status = "confirm", expiresAt = 40 }')
+shown, text, value, top, where = bar_state()
+check("after a /reload mid-invite with the window not shown, the bar is at the top of the screen",
+      shown and where == "top -155")
 run('__stub.Fire("UPDATE_BATTLEFIELD_STATUS", 1)')
-shown, text, value, top, color = bar_state()
+shown, text, value, top, where = bar_state()
 check("after a /reload mid-invite, the bar is the time left of the saved length, not full",
-      shown and top == 90 and value == 40 and text == "Expires in 0:40")
+      shown and top == 90 and value == 40 and text == "Invite expires in 0:40" and where == "under window")
 check("an invite not seen from its start doesn't change the saved length", ev("BgQueueTimerDB.inviteSeconds") == 90)
 run, ev = client('__stub.battlefields[1] = { status = "confirm", expiresAt = 40 }')
 run('__stub.Fire("UPDATE_BATTLEFIELD_STATUS", 1)')
-shown, text, value, top, color = bar_state()
+shown, text, value, top, where = bar_state()
 check("with nothing saved, a /reload mid-invite starts the bar full",
       shown and top == 40 and ev("BgQueueTimerDB.inviteSeconds == nil"))
 run, ev = client()
 run('__stub.SetBattlefield(1, "none"); __stub.SetBattlefield(1, "confirm", 50)')
 check("straight from no queue to an invite isn't counted as seen from its start", ev("BgQueueTimerDB.inviteSeconds == nil"))
 
-# The game's window not there yet when the addon loads: the bar is made when it is.
+# The game's window not there yet when the addon loads: the bar goes to the
+# top until it is, then under it.
 run, ev = client('PVPReadyDialog = nil')
-check("no game window: no bar yet, and no error",
-      ev("BgQueueTimer.ReadyBar._test.Frames() == nil") and ev("#__stub.errors") == 0)
-run('__stub.MakeReadyDialog(); __stub.Fire("ADDON_LOADED", "Blizzard_LFGUtil")')
 run('__stub.SetBattlefield(1, "queued"); __stub.SetBattlefield(1, "confirm", 90)')
-check("the bar is made when the game's window loads", bar_state()[1] == "Expires in 1:30")
+check("no game window: the bar shows at the top of the screen, and no error",
+      bar_state()[4] == "top -155" and ev("#__stub.errors") == 0)
+run('__stub.MakeReadyDialog(); __stub.Fire("ADDON_LOADED", "Blizzard_LFGUtil")')
+run('__stub.SetBattlefield(1, "confirm", 80)')
+check("once the game's window loads, the bar goes under it", bar_state()[4] == "under window")
 
 
 # =============================================================================

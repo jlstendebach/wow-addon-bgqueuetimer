@@ -15,7 +15,7 @@ BgQueueTimer.VERSION = C_AddOns.GetAddOnMetadata(ADDON_NAME, "Version")
 -- checks); take one out when nothing uses it any more.
 BgQueueTimer.L = {
     VERSION = "|cffffd100BgQueueTimer|r %s",
-    EXPIRES_IN = "Expires in %s",
+    EXPIRES_IN = "Invite expires in %s",
 }
 local L = BgQueueTimer.L
 

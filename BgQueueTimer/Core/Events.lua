@@ -18,6 +18,7 @@ BgQueueTimer.Events = Events
 
 -- Every event, as in docs/architecture.md's table: Name = true,
 Events.KNOWN = {
+    InvitesChanged = true,
 }
 
 local listeners = {}   -- name -> { fn, ... } in the order they listened

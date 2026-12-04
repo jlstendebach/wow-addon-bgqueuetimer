@@ -78,10 +78,17 @@ function FrameMethods:Show()
     self.__shown = true
     if not was and self:IsVisible() then FireShow(self) end
 end
+-- OnHide likewise: for the frame, and for each shown child hidden with it.
+local function FireHide(f)
+    if f.__scripts.OnHide then f.__scripts.OnHide(f) end
+    for _, child in ipairs(f.__children or {}) do
+        if child.__shown then FireHide(child) end
+    end
+end
 function FrameMethods:Hide()
-    local was = self.__shown
+    local was = self:IsVisible()
     self.__shown = false
-    if was and self.__scripts.OnHide then self.__scripts.OnHide(self) end
+    if was then FireHide(self) end
 end
 function FrameMethods:SetShown(s) self.__shown = not not s end
 function FrameMethods:IsShown() return self.__shown end
@@ -567,4 +574,6 @@ function stub.MakeReadyDialog()
     end)
     return d
 end
+-- The screen: what frames of the interface hang from.
+UIParent = CreateFrame("Frame", "UIParent")
 stub.MakeReadyDialog()

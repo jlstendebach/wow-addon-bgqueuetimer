@@ -1,10 +1,11 @@
 # BgQueueTimer
 
 An addon for World of Warcraft: Forever that shows how long you have left to
-enter a battleground. When your queue pops, the game's "Your Battleground is
-ready!" window gets a bar under its Enter and Leave Queue buttons that drains
-as the invite runs out, with the time left on it, red for the last 10
-seconds. No more guessing whether you can still finish that fight first.
+enter a battleground. When your queue pops, a red bar like the game's own
+battleground timer hangs below the "Your Battleground is ready!" window and
+drains as the invite runs out, with the time left on it. Close the window
+and the bar moves to the top of the screen until you enter or the invite
+runs out. No more guessing whether you can still finish that fight first.
 
 ## Install
 
@@ -34,15 +35,18 @@ set "ADDONS=D:\Games\World of Warcraft\_forever_\Interface\AddOns"
 
 ## Using it
 
-There's nothing to set up. When a battleground is ready, the bar is on the
-game's window:
+There's nothing to set up. When a battleground is ready:
 
-- **The bar** is full when the invite arrives and drains to empty when it
-  runs out. It's orange, and red for the last 10 seconds.
-- **The text** says the time left, *Expires in 0:42*, rounded up, so it
-  says 0:01 until the time is really gone.
+- **The bar** hangs just below the game's ready window, and moves with it.
+  It's full when the invite arrives and drains to empty when it runs out,
+  in the look of the game's battleground start timer.
+- **The text** says the time left, *Invite expires in 0:42*, rounded up, so
+  it says 0:01 until the time is really gone.
+- **Window closed** (its `-` button) with the invite still up: the bar
+  moves to the top of the screen, where the game shows its battleground
+  timers (below any of those), and back under the window when it opens.
 - **More than one queue**: the bar follows whichever invite the window
-  shows.
+  shows; with the window closed, the one that runs out first.
 - **After a `/reload`** with an invite up, the bar shows the time left as a
   share of the last full invite window seen, not full.
 
@@ -56,8 +60,10 @@ and how long it was, counts down on the game's clock so the bar moves
 smoothly, and checks the game's figure twice a second, correcting itself if
 the two differ by more than a second.
 
-The bar is added to the game's own window (`PVPReadyDialog`) as a child, so
-it shows, hides and moves with it. Nothing of the game's window is changed:
+The bar is a frame of the addon's own, anchored below the game's window
+(`PVPReadyDialog`) while that's open; an empty frame of the addon's inside the
+window tells it when the window opens or closes. Nothing of the game's window
+is changed:
 its Enter button is what accepts the invite, and an addon touching what that
 button reads could get the click blocked. `docs/architecture.md` lists the
 game's code this relies on.
@@ -70,13 +76,13 @@ Files, one folder per module (`docs/architecture.md`), in `BgQueueTimer/`:
 | --- | --- |
 | `Core.lua` | The in-game text, the version, the slash command and how a time is written |
 | `Events.lua` | The events bus: how modules tell each other news without calling each other |
-| `Invites.lua` | Watches the battleground queues: when each invite runs out and how long its window is |
+| `Invites.lua` | Watches the battleground queues: when each invite runs out and how long its window is, and says when one comes or goes |
 
-**`ReadyBar/`**: the bar on the game's ready window.
+**`ReadyBar/`**: the invite bar.
 
 | File | What it does |
 | --- | --- |
-| `ReadyBar.lua` | Adds the bar to the "Your Battleground is ready!" window and keeps it counting down |
+| `ReadyBar.lua` | The bar: under the ready window, or at the top of the screen when it's closed, counting down |
 
 Saved data, account-wide (`BgQueueTimerDB`):
 
