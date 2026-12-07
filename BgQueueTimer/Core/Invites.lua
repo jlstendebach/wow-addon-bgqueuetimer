@@ -15,6 +15,9 @@
 -- game disagrees by more than a second (a whole-second reading is up to a
 -- second short, so the bar may end a moment early, never late).
 --
+-- Sends InvitesChanged when a queue's invite comes or goes (or its time
+-- becomes known), so a view can wake up without watching every frame.
+--
 -- Owns the saved field BgQueueTimerDB.inviteSeconds: the length of the last
 -- invite seen from its start.
 
@@ -25,6 +28,7 @@ local Invites = {}
 BgQueueTimer.Invites = Invites
 
 local invites = {}      -- queue index -> { expiresAt = GetTime() when it runs out, length = seconds }
+local up = {}           -- queue index -> true while its status is "confirm", time known or not
 local lastStatus = {}   -- queue index -> the status we last saw ("none", "queued", "confirm", "active", ...)
 local watching = false  -- set at login, once the statuses then are known
 
@@ -33,8 +37,10 @@ local function Saved()
     return BgQueueTimerDB
 end
 
-local function Update(index)
+-- Reads queue index from the game into invites, up and lastStatus.
+local function Track(index)
     local status = GetBattlefieldStatus(index)
+    up[index] = status == "confirm" or nil
     if status ~= "confirm" then
         invites[index] = nil
         lastStatus[index] = status
@@ -66,6 +72,16 @@ local function Update(index)
     lastStatus[index] = status
 end
 
+-- Reads queue index from the game; tells the bus if its invite came, went, or
+-- got its time.
+local function Update(index)
+    local wasUp, hadTime = up[index], invites[index] ~= nil
+    Track(index)
+    if wasUp ~= up[index] or hadTime ~= (invites[index] ~= nil) then
+        BgQueueTimer.Events.Send("InvitesChanged")
+    end
+end
+
 -- The invite of queue index: when it runs out (in GetTime() seconds) and the
 -- whole window's length in seconds. nil when that queue has no invite up, or
 -- the game hasn't said its time yet. Reads the game each call: cheap, but
@@ -80,6 +96,28 @@ function Invites.Get(index)
         return nil
     end
     return invite.expiresAt, invite.length
+end
+
+-- The invite that runs out first, of every queue: its index, when it runs
+-- out and its window's length; nil when none has a time. Reads the game.
+function Invites.Soonest()
+    local best
+    for i = 1, GetMaxBattlefieldID() do
+        Update(i)
+        if invites[i] and (best == nil or invites[i].expiresAt < invites[best].expiresAt) then
+            best = i
+        end
+    end
+    if best == nil then
+        return nil
+    end
+    return best, invites[best].expiresAt, invites[best].length
+end
+
+-- Whether any queue has an invite up, its time known yet or not. From what
+-- was last read: doesn't ask the game.
+function Invites.IsAnyUp()
+    return next(up) ~= nil
 end
 
 -- The game says when a queue changes (UPDATE_BATTLEFIELD_STATUS, with its

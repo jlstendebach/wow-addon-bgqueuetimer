@@ -43,11 +43,34 @@ isn't tried again by accident. Add to it as decisions are made.
 - **Draws every frame while the window is up**: a subtraction and a
   `SetValue`, so the bar drains smoothly; nothing runs while it's closed.
 
+## Below the window, and at the top when it's closed (2026-12-04)
+
+Seen in game (Josh's screenshot): the bar worked, but inside the window it
+sat over the bottom border, under a line of the window's text. Josh chose:
+
+- **Below the window**, anchored to it, so it follows the window if it
+  moves.
+- **At the top of the screen when the window is closed** with an invite
+  still up (the `-` button), where the game puts its own battleground
+  timers (155 down), below any of those showing. With two invites and the
+  window closed, it shows the one that runs out first.
+- **The look of the game's battleground start timer** (`StartTimerBar`):
+  its size, red bar, black backing, gray cast-bar border and font, built
+  from the same parts. Always red, like the game's; the orange-to-red
+  change is gone.
+- The text is "Invite expires in 1:24", which reads on its own at the top
+  of the screen. The battleground's name was considered and left out: a
+  name the game gives can be a value an addon can't read on Forever
+  (secret values), and the time is what matters.
+- **The bar is now its own frame** (parented to UIParent), not a child of
+  the game's window: a child would hide with it. An empty frame of ours
+  inside the window hears it open and close, so the bar moves at once; the
+  window itself is still never changed.
+- **It runs only while an invite is up**: Invites sends `InvitesChanged`
+  when one comes or goes, and the bar's frame is hidden otherwise.
+
 ## Open items
 
-- Not yet seen in game: the bar's place and look, the time against the
-  game's own (and the real window length on Forever), and a `/reload`
-  with an invite up.
-- When the player closes the window with the invite still up, there's no
-  timer anywhere. If that matters, a small timer elsewhere (or in chat)
-  could follow.
+- Seen in game (2026-12-04): the bar counts down on a real invite. Not yet
+  seen: the new place and look, the bar at the top with the window closed,
+  the real window length on Forever, and a `/reload` with an invite up.
